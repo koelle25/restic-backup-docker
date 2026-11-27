@@ -26,6 +26,47 @@ Pull Requests to improve the image are always wellcome. Please create an issue a
 
 When behaviour of the image changes (Features, Bugfixes, Changes in the API) please update the "Unreleased" section of the [CHANGELOG.md](https://github.com/lobaro/restic-backup-docker/blob/master/CHANGELOG.md)
 
+## Tests
+
+The tests build the image and exercise it as a real container. Tools are pinned
+in `mise.toml` (Python, [uv](https://docs.astral.sh/uv/),
+[Task](https://taskfile.dev/), container-structure-test), Python dependencies in
+`uv.lock`. You need [mise](https://mise.jdx.dev/) and Docker, nothing else:
+
+```sh
+mise install          # install the pinned tools
+task test             # build the image and run every suite
+task test:sabotage    # self test, see below
+task lint             # ruff check and format check of tests/
+```
+
+Single suites: `task test:structure`, `task test:compat`, `task test:features`.
+Arguments after `--` go to pytest, e.g. `task test:compat -- -k hooks`. Set
+`IMAGE` to test an already built image instead of `restic-backup-docker:test`.
+
+The suites live in `tests/`:
+
+* **compat** (`tests/test_compat.py`) - backup, restore, forget, check, hooks and
+  failure handling against the default configuration. These tests describe the
+  behaviour users rely on. A change that turns one of them red is a breaking
+  change.
+* **features** (`tests/test_features.py`) - tests for optional features. Each
+  test is marked `@pytest.mark.feature("<gate>")` and guarded by a detection
+  check against the built image, so a feature that is not part of the image is
+  reported as skipped instead of failing. Pull requests that add such a feature
+  are therefore covered as soon as they are rebased, without the author having
+  to write the basic tests. After merging a feature, add its gate name to
+  `tests/required-features.txt` so that a missing feature turns into a failure.
+* **structure** (`tests/structure.yml`) - image layout checks via
+  [container-structure-test](https://github.com/GoogleContainerTools/container-structure-test).
+  `tests/structure.py` runs it and removes the containers and anonymous volumes
+  it leaves behind.
+
+`task test:sabotage` is a self test: it breaks the backup call on a throwaway
+copy of the tree and expects the compat tests to fail. CI runs it so that the
+tests cannot be watered down into always passing.
+
+When you add a feature, please add tests with a `feature` marker for it.
 
 ## Hooks
 
@@ -50,6 +91,8 @@ Build the container (the container is named `backup-test`):
 ```
 ./build.sh
 ```
+
+The image needs BuildKit (default since Docker 23; on older Docker set `DOCKER_BUILDKIT=1`).
 
 Run the container:
 ```
